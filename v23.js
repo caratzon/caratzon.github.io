@@ -22,7 +22,7 @@ host.replaceChildren(gallery);choose(0);
 function refresh(){scheduled=false;order();updateGallery()}
 function queue(){if(scheduled)return;scheduled=true;requestAnimationFrame(refresh)}
 document.addEventListener('DOMContentLoaded',()=>{let zoom=document.createElement('div');zoom.id='v23ImageZoom';zoom.className='v23-image-zoom';zoom.hidden=true;zoom.setAttribute('role','dialog');zoom.setAttribute('aria-label','Product photograph');let close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','Close photo');let im=document.createElement('img');im.alt='Product photograph';zoom.append(close,im);document.body.append(zoom);close.onclick=()=>zoom.hidden=true;zoom.addEventListener('click',e=>{if(e.target===zoom)zoom.hidden=true});document.addEventListener('keydown',e=>{if(e.key==='Escape')zoom.hidden=true});
-fetch('products.json').then(r=>{if(!r.ok)throw Error('product data missing');return r.json()}).then(data=>{;items=new Map((Array.isArray(data)?data:[]).map(p=>[p.sku,p]));queue()}).catch(()=>{});
+fetch('products.json?v=new-products-20261208-2').then(r=>{if(!r.ok)throw Error('product data missing');return r.json()}).then(data=>{;items=new Map((Array.isArray(data)?data:[]).map(p=>[p.sku,p]));queue()}).catch(()=>{});
 new MutationObserver(queue).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['lang']});
 $('langBtn')?.addEventListener('click',()=>setTimeout(()=>{currentLang='';queue()},60));document.addEventListener('click',()=>setTimeout(queue,40));queue();
 });
