@@ -17,12 +17,12 @@ let thumbRow=document.createElement('div');thumbRow.className='v23-thumbs';let s
 function choose(i){selected=i;main.src=paths[i];for(let [j,btn] of [...thumbRow.children].entries())btn.setAttribute('aria-current',j===i?'true':'false')}
 if(paths.length>1){paths.forEach((path,i)=>{let button=document.createElement('button');button.type='button';button.className='v23-thumb';button.setAttribute('aria-label','Image '+(i+1));let img=document.createElement('img');img.src=path;img.alt='';img.loading='lazy';button.append(img);button.addEventListener('click',()=>choose(i));thumbRow.append(button)});gallery.append(thumbRow)}
 main.addEventListener('click',()=>{let zoom=$('v23ImageZoom');if(!zoom)return;zoom.querySelector('img').src=paths[selected];zoom.hidden=false});
-host.replaceChildren(gallery);choose(0);
+if(p.ai_reference){let note=document.createElement('p');note.className='cz-ai-reference-note';note.style.cssText='font-size:12px;line-height:1.5;color:#756d64;margin:8px 0;text-align:center';note.textContent=lang()==='zh'?'AI展示效果图，款式细节可能与实物有差异。':lang()==='ru'?'Изображение создано ИИ; детали могут отличаться от реального изделия.':'AI-generated illustration; details may differ from the actual product.';gallery.append(note);}host.replaceChildren(gallery);choose(0);
 }
 function refresh(){scheduled=false;order();updateGallery()}
 function queue(){if(scheduled)return;scheduled=true;requestAnimationFrame(refresh)}
 document.addEventListener('DOMContentLoaded',()=>{let zoom=document.createElement('div');zoom.id='v23ImageZoom';zoom.className='v23-image-zoom';zoom.hidden=true;zoom.setAttribute('role','dialog');zoom.setAttribute('aria-label','Product photograph');let close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','Close photo');let im=document.createElement('img');im.alt='Product photograph';zoom.append(close,im);document.body.append(zoom);close.onclick=()=>zoom.hidden=true;zoom.addEventListener('click',e=>{if(e.target===zoom)zoom.hidden=true});document.addEventListener('keydown',e=>{if(e.key==='Escape')zoom.hidden=true});
-fetch('products.json?v=sales-copy-20261208-3').then(r=>{if(!r.ok)throw Error('product data missing');return r.json()}).then(data=>{;items=new Map((Array.isArray(data)?data:[]).map(p=>[p.sku,p]));queue()}).catch(()=>{});
+fetch('products.json?v=ai-images-20261208-v3').then(r=>{if(!r.ok)throw Error('product data missing');return r.json()}).then(data=>{;items=new Map((Array.isArray(data)?data:[]).map(p=>[p.sku,p]));queue()}).catch(()=>{});
 new MutationObserver(queue).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['lang']});
 $('langBtn')?.addEventListener('click',()=>setTimeout(()=>{currentLang='';queue()},60));document.addEventListener('click',()=>setTimeout(queue,40));queue();
 });
