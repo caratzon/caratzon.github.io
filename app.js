@@ -68,7 +68,7 @@ async function submitOrder(event){event.preventDefault();if(!priceAccess())retur
       el('submitMsg').style.color='#387b49';cart={};saveCart();form.reset();return;
     }
     const response=await fetch('https://formsubmit.co/ajax/anson.fu101@gmail.com',{method:'POST',headers:{'Accept':'application/json'},body:payload});const result=await response.json();if(!response.ok||result.success!==true&&result.success!=='true')throw Error(result.message||'FormSubmit did not accept the order');el('submitMsg').textContent=t('success');el('submitMsg').style.color='#387b49';cart={};saveCart();form.reset();}catch(error){console.error('caratzon.com order submission failed:',error);el('submitMsg').textContent=t('fail');el('submitMsg').style.color='#ad3a30';}finally{button.textContent=t('submitOrder');paintCart()}}
-async function init(){try{products=await (await fetch('products.json?v=new-products-20261208-2')).json();translate();await initRate()}catch(e){console.error(e);el('grid').textContent='Catalog unavailable. Open the site using a web server.'}};
+async function init(){try{products=await (await fetch('products.json?v=sales-copy-20261208-3')).json();translate();await initRate()}catch(e){console.error(e);el('grid').textContent='Catalog unavailable. Open the site using a web server.'}};
 function openZoom(sku){const p=products.find(x=>x.sku===sku);if(!p)return;const v=el('zoomViewer');el('zoomImage').src=originalImage(p);el('zoomImage').alt=p.zh;el('zoomName').textContent=(productTitle(p))+' · '+p.sku;v.hidden=false;document.body.classList.add('zoom-open');el('zoomClose').focus();}
 function closeZoom(){el('zoomViewer').hidden=true;document.body.classList.remove('zoom-open')}
 const hoverBox=()=>el('hoverZoom'), hoverInner=()=>el('hoverZoomInner');
