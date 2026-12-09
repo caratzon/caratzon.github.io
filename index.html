@@ -1037,7 +1037,7 @@ html{scroll-padding-top:calc(var(--cz-header-height, 100px) + 10px)}
 
   <h3 data-store="shipping">Доставка и контактные данные</h3>
 
-  <label for="storeCountry" data-store="country">Страна доставки *</label><select id="storeCountry" name="shipping_country" required><option value="Russia">Россия / Russia</option><option value="Other">Другая страна / Other</option></select>
+  <label for="storeCountry" data-store="country">Страна доставки *</label><select id="storeCountry" name="shipping_country" required><option value="" disabled selected>Выберите страну / регион доставки</option></select>
 
   <label for="storeCity" data-store="city">Город *</label><input id="storeCity" name="shipping_city" required maxlength="100" autocomplete="address-level2">
 
@@ -1089,7 +1089,7 @@ html{scroll-padding-top:calc(var(--cz-header-height, 100px) + 10px)}
 
 <script src="product-enquiries.js?v=lang-20261209-v1" defer></script>
 
-<script src="member-v13.js?v=orders-20261209-v2" defer></script><script>
+<script src="member-v13.js?v=order-reference-20261209-v1" defer></script><script>
 
   document.querySelector('.nav a[href="#storeHow"]').addEventListener('click', event => {
 
