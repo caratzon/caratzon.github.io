@@ -15,8 +15,96 @@ const ready=typeof cfg.url==='string'&&/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/
 const client=ready?window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}}):null;
 let current=null,mode='login',busy=false;
 const showMessage=(msg,isError=false)=>{const el=$('memberMessage');el.textContent=msg;el.style.color=isError?'#a44738':'#6f5a4f'};
+
+// CARATZON · My Orders V1 · account-scoped read-only history
+const czHistoryCopy={
+zh:{title:'我的订单',lead:'查看您通过此会员账户提交的订单。',date:'下单日期',id:'订单编号',status:'订单状态',qty:'数量',empty:'您暂时没有订单记录。',loading:'正在加载订单…',error:'暂时无法加载订单，请稍后重试。',refresh:'刷新',contact:'如您对订单有任何疑问，欢迎通过微信或 WhatsApp 联系我们，并提供订单编号。',close:'关闭',more:'加载更多',copy:'复制编号',copied:'已复制',unknown:'未记录',note:'订单金额及付款安排以客服最终确认为准。商品图片及名称为当前目录资料。',pending_confirmation:'待确认',new:'待处理',contacted:'已联系',confirmed:'已确认',processing:'处理中',shipped:'已发货',completed:'已完成',cancelled:'已取消'},
+en:{title:'My Orders',lead:'View orders submitted through this member account.',date:'Order date',id:'Order ID',status:'Status',qty:'Qty',empty:'You have no orders yet.',loading:'Loading orders…',error:'Unable to load orders. Please try again.',refresh:'Refresh',contact:'If you have any questions, please contact us via WeChat or WhatsApp and quote your order ID.',close:'Close',more:'Load more',copy:'Copy ID',copied:'Copied',unknown:'Not recorded',note:'Final totals and payment arrangements are subject to confirmation by our team. Product names and photos reflect the current catalogue.',pending_confirmation:'Pending confirmation',new:'New',contacted:'Contacted',confirmed:'Confirmed',processing:'Processing',shipped:'Shipped',completed:'Completed',cancelled:'Cancelled'},
+ru:{title:'Мои заказы',lead:'Просматривайте заказы, оформленные через ваш аккаунт.',date:'Дата заказа',id:'Номер заказа',status:'Статус',qty:'Кол-во',empty:'У вас пока нет заказов.',loading:'Загружаем заказы…',error:'Не удалось загрузить заказы. Попробуйте ещё раз.',refresh:'Обновить',contact:'Если у вас есть вопросы, свяжитесь с нами через WeChat или WhatsApp и укажите номер заказа.',close:'Закрыть',more:'Загрузить ещё',copy:'Копировать номер',copied:'Скопировано',unknown:'Не указано',note:'Итоговую сумму и условия оплаты подтвердит наш менеджер. Названия и фотографии соответствуют текущему каталогу.',pending_confirmation:'Ожидает подтверждения',new:'Новый',contacted:'Связались с клиентом',confirmed:'Подтверждён',processing:'В обработке',shipped:'Отправлен',completed:'Завершён',cancelled:'Отменён'}};
+const czHistoryButton=document.createElement('button');
+czHistoryButton.type='button';czHistoryButton.id='czMyOrdersBtn';czHistoryButton.className='member-primary';
+czHistoryButton.style.cssText='width:100%;margin:12px 0;padding:12px;';czHistoryButton.hidden=true;
+($('memberLogout').closest('.member-inline')||$('memberLogout')).before(czHistoryButton);
+let czHistoryDialog=null,czHistoryTicket=0,czHistoryOwner=null;
+function czHistoryClose(){
+ czHistoryTicket++;
+ if(czHistoryDialog){const d=czHistoryDialog;czHistoryDialog=null;czHistoryOwner=null;if(d.open&&typeof d.close==='function')d.close();d.remove();}
+}
+function czHistorySync(){
+ const show=!!current&&!!client&&mode!=='recovery';
+ czHistoryButton.hidden=!show;czHistoryButton.style.display=show?'':'none';czHistoryButton.textContent=czHistoryCopy[language()].title;
+ if(czHistoryDialog&&(!show||current.id!==czHistoryOwner))czHistoryClose();
+}
+function czHistoryNode(tag,content,cls){const n=document.createElement(tag);if(content!=null)n.textContent=String(content);if(cls)n.className=cls;return n;}
+function czHistoryOpen(){
+ if(!current||!client)return;
+ czHistoryClose();close();
+ const c=czHistoryCopy[language()], owner=current.id;czHistoryOwner=owner;
+ const styleId='cz-my-orders-style';
+ if(!$(styleId)){const st=document.createElement('style');st.id=styleId;st.textContent=`
+ #cz-my-orders{box-sizing:border-box;width:min(680px,calc(100vw - 24px));max-height:90vh;max-height:90dvh;overflow:auto;border:1px solid #e0d8cf;background:#fdfbf7;color:#382d27;padding:24px;border-radius:8px;box-shadow:0 18px 70px #0004;z-index:100000}
+ #cz-my-orders::backdrop{background:#211a16a0}#cz-my-orders.czmo-fallback{position:fixed;inset:4vh auto auto 50%;transform:translateX(-50%)}
+ #cz-my-orders h2{font-size:26px;margin:0 0 8px}#cz-my-orders p{margin:8px 0;overflow-wrap:anywhere}
+ #cz-my-orders button{font:inherit;cursor:pointer;border:1px solid #a89587;background:#fdfbf7;color:#382d27;padding:8px 12px;border-radius:3px}
+ #cz-my-orders button:disabled{opacity:.5;cursor:wait}#cz-my-orders .czmo-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+ #cz-my-orders .czmo-order{background:white;border:1px solid #e3dcd4;padding:15px;margin:12px 0;overflow-wrap:anywhere}
+ #cz-my-orders .czmo-meta{font-size:13px;color:#74665d}#cz-my-orders .czmo-line{display:flex;align-items:center;gap:12px;border-top:1px solid #eee8e2;padding:10px 0;font-size:14px}
+ #cz-my-orders .czmo-line img{width:58px;height:58px;object-fit:contain;background:#fff;flex:none}#cz-my-orders .czmo-line-text{flex:1;min-width:0}
+ #cz-my-orders .czmo-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}#cz-my-orders .czmo-note{font-size:12px;color:#74665d}
+ @media(max-width:480px){#cz-my-orders{padding:14px}#cz-my-orders .czmo-order{padding:10px}}`;document.head.append(st);}
+ const d=document.createElement('dialog');d.id='cz-my-orders';d.setAttribute('aria-labelledby','czmo-title');d.setAttribute('aria-modal','true');
+ const header=czHistoryNode('div',null,'czmo-head'), title=czHistoryNode('h2',c.title);title.id='czmo-title';
+ const closeBtn=czHistoryNode('button',c.close);closeBtn.type='button';closeBtn.onclick=()=>{czHistoryClose();button.focus();};header.append(title,closeBtn);
+ const lead=czHistoryNode('p',c.lead), email=czHistoryNode('p',current.email||'','czmo-meta'), status=czHistoryNode('p','','czmo-meta');status.setAttribute('role','status');
+ const list=czHistoryNode('div'), controls=czHistoryNode('div',null,'czmo-actions'), refresh=czHistoryNode('button',c.refresh), more=czHistoryNode('button',c.more);
+ refresh.type=more.type='button';more.hidden=true;controls.append(refresh,more);
+ d.append(header,lead,email,status,list,controls,czHistoryNode('p',c.note,'czmo-note'));
+ const contact=czHistoryNode('details');contact.append(czHistoryNode('summary',c.contact));
+ const qrRow=czHistoryNode('div');qrRow.style.cssText='display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin:12px 0;';
+ for(const [label,path] of [['WeChat','caratzon-wechat-qr.png'],['WhatsApp','caratzon-whatsapp-qr.png']]){
+   const figure=czHistoryNode('figure');figure.style.cssText='margin:0;text-align:center;';
+   const img=document.createElement('img');img.src=path;img.alt=label+' QR code';img.style.cssText='width:130px;max-width:100%;height:auto;display:block;';
+   figure.append(img,czHistoryNode('figcaption',label));qrRow.append(figure);
+ }
+ contact.append(qrRow);d.append(contact);
+ d.addEventListener('cancel',e=>{e.preventDefault();czHistoryClose();button.focus();});document.body.append(d);czHistoryDialog=d;
+ if(typeof d.showModal==='function')d.showModal();else{d.setAttribute('open','');d.classList.add('czmo-fallback');d.setAttribute('role','dialog');}
+ let offset=0,loading=false;
+ function renderOrder(o){
+   const card=czHistoryNode('article',null,'czmo-order'),id=String(o.id??'');
+   card.append(czHistoryNode('p',c.id,'czmo-meta'),czHistoryNode('strong',id||c.unknown));
+   const cp=czHistoryNode('button',c.copy);cp.type='button';cp.style.margin='8px 0';cp.disabled=!id;cp.onclick=async()=>{try{await navigator.clipboard.writeText(id);cp.textContent=c.copied;}catch{const sel=window.getSelection();const range=document.createRange();range.selectNodeContents(card.querySelector('strong'));sel.removeAllRanges();sel.addRange(range);}};card.append(document.createElement('br'),cp);
+   let date=c.unknown;if(o.created_at){const dt=new Date(o.created_at);if(!isNaN(dt))date=dt.toLocaleString(language()==='zh'?'zh-CN':language()==='ru'?'ru-RU':'en-GB');}
+   const raw=String(o.status??'');card.append(czHistoryNode('p',c.date+' · '+date,'czmo-meta'),czHistoryNode('p',c.status+' · '+(Object.hasOwn(c,raw)?c[raw]:raw||c.unknown)));
+   for(const item of Array.isArray(o.items)?o.items:[]){
+     const sku=String(item?.sku??''), product=typeof products!=='undefined'&&Array.isArray(products)?products.find(p=>p.sku===sku):null;
+     const line=czHistoryNode('div',null,'czmo-line'), desc=czHistoryNode('div',null,'czmo-line-text');
+     if(product){const path=product.image||product.original_image;if(typeof path==='string'&&path){try{const url=new URL(path,location.href);if(url.origin===location.origin&&/^https?:$/.test(url.protocol)){const img=document.createElement('img');img.src=url.href;img.alt='';img.loading='lazy';img.onerror=()=>img.remove();line.append(img);}}catch{}}}
+     desc.append(czHistoryNode('strong',product?.[language()]||sku),czHistoryNode('div',sku,'czmo-meta'));line.append(desc,czHistoryNode('span',c.qty+' × '+String(item?.quantity??'')));card.append(line);
+   }
+   list.append(card);
+ }
+ async function load(reset=false){
+   if(loading||czHistoryDialog!==d)return;
+   loading=true;refresh.disabled=more.disabled=true;const ticket=++czHistoryTicket;
+   if(reset){offset=0;list.replaceChildren();more.hidden=true;}
+   status.textContent=c.loading;
+   try{
+     const {data,error}=await client.rpc('cz_my_orders_v1',{p_offset:offset});
+     if(czHistoryDialog!==d||ticket!==czHistoryTicket||current?.id!==owner)return;
+     if(error||!Array.isArray(data))throw error||new Error('Invalid response');
+     const rows=data.slice(0,20);rows.forEach(renderOrder);offset+=rows.length;more.hidden=data.length<=20;
+     status.textContent=offset===0?c.empty:'';
+   }catch(err){if(czHistoryDialog===d&&ticket===czHistoryTicket&&current?.id===owner){status.textContent=c.error;console.warn('My Orders request failed',err?.code||'');}}
+   finally{if(czHistoryDialog===d&&ticket===czHistoryTicket){loading=false;refresh.disabled=more.disabled=false;}}
+ }
+ czHistoryButton.onclick=czHistoryOpen;refresh.onclick=()=>load(true);more.onclick=()=>load();load(true);
+}
+czHistoryButton.onclick=czHistoryOpen;
+
 function paint(){const signed=!!current;window.CARATZON_PRICE_ACCESS=signed;window.dispatchEvent(new CustomEvent('caratzon:auth',{detail:{signedIn:signed}}));button.textContent=signed?(current.email||tr('account')):tr('login');$('memberTitle').textContent=signed?tr('account'):(mode==='register'?tr('register'):mode==='reset'?tr('reset'):tr('login'));
  $('memberLead').textContent=signed?(current.email||''):tr('lead');form.hidden=signed&&mode!=='recovery';$('memberPasswordLabel').hidden=mode==='reset';$('memberPassword').hidden=mode==='reset';$('memberPassword').required=mode!=='reset';$('memberSubmit').textContent=mode==='register'?tr('signup'):mode==='reset'?tr('send'):mode==='recovery'?'Update password':tr('submit');$('memberSwitch').textContent=mode==='login'?tr('create'):tr('signin');$('memberReset').textContent=tr('forgot');$('memberReset').hidden=mode==='reset'||signed;$('memberSwitch').hidden=signed;$('memberLogout').hidden=!signed;$('memberLogout').textContent=tr('logout');
+ czHistorySync();
  if(!client&&!signed)showMessage(tr('unconfigured'),true);
  // Never trust the browser alone for checkout permission: backend must re-check JWT.
  const panel=$('memberCheckoutLock');if(panel){panel.querySelector('span').textContent=!signed?tr('locked'):tr('backend');panel.querySelector('button').hidden=signed;panel.querySelector('button').textContent=tr('login');}
@@ -124,5 +212,6 @@ $('cartItems')&&new MutationObserver(()=>{if(client)unlockWhenReady()}).observe(
 if(client){client.auth.onAuthStateChange((event,session)=>{current=session?.user||null;if(event==='PASSWORD_RECOVERY'){mode='recovery';open('recovery')}paint();unlockWhenReady()});client.auth.getUser().then(({data,error})=>{current=error?null:data.user;paint();unlockWhenReady()}).catch(()=>{current=null;paint()});}
 window.initProductEnquiries?.(client, () => open());
 $('langBtn')?.addEventListener('change',()=>setTimeout(paint,0));
+new MutationObserver(()=>czHistorySync()).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
 paint();
 })();
