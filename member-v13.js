@@ -87,7 +87,7 @@ function czV2Link(row,sku){if(!sku)return;row.tabIndex=0;row.setAttribute('role'
 function czV2Timeline(card,o,c){const events=Array.isArray(o.timeline)?o.timeline:[],box=czHistoryNode('details',null,'czv2-timeline');box.append(czHistoryNode('summary',czV2L().history));const fmt=t=>t&&!Number.isNaN(+new Date(t))?new Date(t).toLocaleString(language()):czV2L().unknownTime;
  const add=(name,t)=>box.append(czHistoryNode('div','● '+name+' · '+fmt(t)));
  add(czV2L().submitted,o.created_at);let last='pending_confirmation';
- for(const e of events){if(e.old_status&&e.old_status!==last){add(c[e.old_status]||e.old_status,null);}add(c[e.status]||e.status,e.at);last=e.status;}
+ for(const e of events){if(e.old_status&&e.old_status!==last){add(c[e.old_status]||e.old_status,null);}add(e.actor==='customer'&&e.status==='cancelled'?({zh:'客户已取消订单',en:'Cancelled by customer',ru:'Отменено клиентом'})[language()]:(c[e.status]||e.status),e.at);last=e.status;}
  if(o.status&&o.status!==last)add(c[o.status]||o.status,null);
  box.open=true;card.append(box);
 }
@@ -141,6 +141,33 @@ function czHistoryOpen(){
      desc.append(czHistoryNode('strong',product?.[language()]||sku),czHistoryNode('div',sku,'czmo-meta'));line.append(desc,czHistoryNode('span',c.qty+' × '+String(item?.quantity??'')));if(product)czV2Link(line,sku);card.append(line);
    }
    czV2Timeline(card,o,c);czB2B?.addOrder(card,o);
+   const cancelText={
+     zh:{button:'取消订单',ask:'确定取消此订单吗？取消后不可恢复，如需购买请再次订购。',busy:'正在取消…',done:'订单已取消。',fail:'暂时无法取消。订单可能已确认或已签发 PI，请刷新订单或联系客服。',help:'订单已确认或已签发 PI。如需取消，请联系客服。'},
+     en:{button:'Cancel order',ask:'Cancel this order? It cannot be restored. You may reorder if needed.',busy:'Cancelling…',done:'Order cancelled.',fail:'Unable to cancel. The order may have been confirmed or a PI issued. Refresh your orders or contact us.',help:'For confirmed orders or issued PIs, please contact our team to request cancellation.'},
+     ru:{button:'Отменить заказ',ask:'Отменить заказ? Восстановить его нельзя, но можно оформить новый.',busy:'Отмена…',done:'Заказ отменён.',fail:'Не удалось отменить заказ. Возможно, он уже подтверждён или выпущена проформа. Обновите список или свяжитесь с нами.',help:'Для отмены подтверждённого заказа или заказа с проформой свяжитесь с нами.'}
+   }[language()];
+   if(o.can_cancel===true){
+     const cancelBtn=czHistoryNode('button',cancelText.button);
+     cancelBtn.type='button';cancelBtn.style.cssText='border:1px solid #a34639;color:#a34639;background:#fffaf7;padding:9px 14px;margin:8px 0;cursor:pointer';
+     const cancelMsg=czHistoryNode('p','','czmo-meta');cancelMsg.setAttribute('role','status');
+     cancelBtn.onclick=async()=>{
+       if(czHistoryDialog!==d||current?.id!==owner||loading||cancelBtn.disabled)return;
+       if(!confirm(cancelText.ask))return;
+       cancelBtn.disabled=true;cancelBtn.textContent=cancelText.busy;cancelMsg.textContent='';
+       try{
+         const {data,error}=await client.rpc('cz_my_order_cancel_v1',{p_order_id:String(o.id)});
+         if(error||data!=='cancelled')throw error||new Error('Invalid cancellation response');
+         if(czHistoryDialog!==d||current?.id!==owner)return;
+         cancelBtn.textContent=cancelText.done;cancelMsg.textContent=cancelText.done;
+         if(!loading){await load(true);if(czHistoryDialog===d&&current?.id===owner&&status.textContent!==c.error)status.textContent=cancelText.done;}
+       }catch(e){
+         if(czHistoryDialog===d&&current?.id===owner){cancelBtn.disabled=false;cancelBtn.textContent=cancelText.button;cancelMsg.textContent=cancelText.fail;}
+       }
+     };
+     card.append(cancelBtn,cancelMsg);
+   }else if(o.can_cancel===false&&!['cancelled','canceled','completed'].includes(raw)){
+     card.append(czHistoryNode('p',cancelText.help,'czmo-meta'));
+   }
    list.append(card);
  }
  async function load(reset=false){
@@ -251,7 +278,8 @@ czStaffButton.addEventListener('click',async()=>{
   state.setAttribute('aria-label',c.status);const old=o.status==null?null:String(o.status);
   if(!czStaffStatuses.includes(old))state.append(new Option(labelStatus(old),'',true,true));
   state.append(...czStaffStatuses.map(v=>new Option(c[v],v,false,v===old)));save.type='button';save.className='czs-primary';
-  save.disabled=!state.value||state.value===old;state.onchange=()=>{save.disabled=!state.value||state.value===old};
+  const terminal=['cancelled','canceled'].includes(old);state.disabled=terminal;
+  save.disabled=terminal||!state.value||state.value===old;state.onchange=()=>{save.disabled=terminal||!state.value||state.value===old};
   save.onclick=async()=>{if(!stillOpen()||!state.value||state.value===old||!confirm(c.confirm))return;
     save.disabled=true;state.disabled=true;
     try{const {error}=await client.rpc('cz_staff_order_status_v1',{p_order_id:String(o.id),p_status:state.value,p_expected_status:old});if(error)throw error;if(stillOpen()){await load();if(stillOpen())notice.textContent=c.saved;}}catch{if(stillOpen())notice.textContent=c.failed;}
