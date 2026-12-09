@@ -36,7 +36,7 @@ new MutationObserver(czCountryRender).observe(document.documentElement,{attribut
 const cfg=window.CARATZON_AUTH_CONFIG||{};
 const ready=typeof cfg.url==='string'&&/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(cfg.url)&&typeof cfg.publishableKey==='string'&&cfg.publishableKey.length>20&&window.supabase?.createClient;
 const client=ready?window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}}):null;
-let current=null,mode='login',busy=false;
+let current=null,mode='login',busy=false,czB2B=null;
 const showMessage=(msg,isError=false)=>{const el=$('memberMessage');el.textContent=msg;el.style.color=isError?'#a44738':'#6f5a4f'};
 
 // CARATZON · My Orders V1 · account-scoped read-only history
@@ -105,6 +105,7 @@ function czHistoryOpen(){
      if(product){const path=product.image||product.original_image;if(typeof path==='string'&&path){try{const url=new URL(path,location.href);if(url.origin===location.origin&&/^https?:$/.test(url.protocol)){const img=document.createElement('img');img.src=url.href;img.alt='';img.loading='lazy';img.onerror=()=>img.remove();line.append(img);}}catch{}}}
      desc.append(czHistoryNode('strong',product?.[language()]||sku),czHistoryNode('div',sku,'czmo-meta'));line.append(desc,czHistoryNode('span',c.qty+' × '+String(item?.quantity??'')));card.append(line);
    }
+   czB2B?.addOrder(card,o);
    list.append(card);
  }
  async function load(reset=false){
@@ -125,9 +126,133 @@ function czHistoryOpen(){
 }
 czHistoryButton.onclick=czHistoryOpen;
 
+
+// CARATZON Staff Orders V1: server-authorized, no client-side privilege decisions.
+const czStaffButton=document.createElement('button');
+czStaffButton.type='button';czStaffButton.id='czStaffOrdersBtn';czStaffButton.className='member-primary';
+czStaffButton.style.cssText='display:none;width:100%;margin:12px 0;padding:12px';czStaffButton.hidden=true;
+($('memberLogout').closest('.member-inline')||$('memberLogout')).before(czStaffButton);
+const czStaffText={
+ zh:{title:'员工订单管理',lead:'查看及跟进所有客户订单。订单金额以业务确认报价为准。',close:'关闭',search:'搜索订单编号、邮箱、姓名或 SKU',all:'全部状态',go:'搜索 / 刷新',prev:'上一页',next:'下一页',empty:'没有符合条件的订单。',loading:'正在读取订单…',error:'无法读取订单，请确认员工权限后重试。',date:'下单时间',email:'客户邮箱',name:'客户姓名',contact:'联系方式',shipping:'配送地址',notes:'客户备注',status:'订单状态',qty:'数量',copy:'复制编号',copied:'已复制',update:'更新状态',confirm:'确认更新此订单状态？',saved:'订单状态已更新。',failed:'无法更新，订单可能已被其他员工修改，请刷新。',page:'页码',pending_confirmation:'待确认',new:'待处理',contacted:'已联系',confirmed:'已确认',processing:'处理中',shipped:'已发货',completed:'已完成',cancelled:'已取消'},
+ en:{title:'Staff Orders',lead:'View and follow up on customer orders. Final amounts are subject to confirmed quotations.',close:'Close',search:'Search order ID, email, name or SKU',all:'All statuses',go:'Search / Refresh',prev:'Previous',next:'Next',empty:'No matching orders.',loading:'Loading orders…',error:'Unable to load orders. Check staff permission and try again.',date:'Order date',email:'Customer email',name:'Customer name',contact:'Contact',shipping:'Shipping address',notes:'Customer notes',status:'Status',qty:'Qty',copy:'Copy ID',copied:'Copied',update:'Update status',confirm:'Confirm this order status change?',saved:'Order status updated.',failed:'Update failed. The order may have changed; please refresh.',page:'Page',pending_confirmation:'Pending confirmation',new:'New',contacted:'Contacted',confirmed:'Confirmed',processing:'Processing',shipped:'Shipped',completed:'Completed',cancelled:'Cancelled'},
+ ru:{title:'Заказы клиентов',lead:'Просматривайте и обрабатывайте заказы клиентов. Итоговые суммы определяются согласованным предложением.',close:'Закрыть',search:'Поиск по номеру, email, имени или SKU',all:'Все статусы',go:'Поиск / обновить',prev:'Назад',next:'Далее',empty:'Заказы не найдены.',loading:'Загрузка заказов…',error:'Не удалось загрузить заказы. Проверьте права сотрудника.',date:'Дата заказа',email:'Email клиента',name:'Имя клиента',contact:'Контакты',shipping:'Адрес доставки',notes:'Примечания клиента',status:'Статус',qty:'Кол-во',copy:'Копировать номер',copied:'Скопировано',update:'Изменить статус',confirm:'Подтвердить изменение статуса заказа?',saved:'Статус обновлён.',failed:'Не удалось обновить статус. Обновите список заказов.',page:'Страница',pending_confirmation:'Ожидает подтверждения',new:'Новый',contacted:'Связались с клиентом',confirmed:'Подтверждён',processing:'В обработке',shipped:'Отправлен',completed:'Завершён',cancelled:'Отменён'}
+};
+const czStaffStatuses=['pending_confirmation','contacted','confirmed','processing','shipped','completed','cancelled'];
+let czStaffDialog=null,czStaffOwner=null,czStaffTicket=0,czStaffProbe=0,czStaffTimer=null,czStaffLastUser=null,czStaffGranted=false;
+const czSN=(tag,txt,cls)=>{const el=document.createElement(tag);if(txt!=null)el.textContent=String(txt);if(cls)el.className=cls;return el};
+function czStaffClose(){czStaffTicket++;const d=czStaffDialog;czStaffDialog=null;czStaffOwner=null;if(d){if(d.open&&d.close)d.close();d.remove();}}
+function czStaffShowButton(yes){czStaffButton.hidden=!yes;czStaffButton.style.display=yes?'block':'none';czStaffButton.textContent=czStaffText[language()].title;}
+function czStaffSync(){
+ const uid=current?.id||null, eligible=!!uid&&!!client&&mode!=='recovery';
+ if(!eligible||uid!==czStaffLastUser){czStaffGranted=false;czStaffShowButton(false);czStaffClose();}
+ czStaffLastUser=eligible?uid:null;
+ if(!eligible){czStaffProbe++;clearTimeout(czStaffTimer);return;}
+ czStaffShowButton(czStaffGranted);
+ const ticket=++czStaffProbe;clearTimeout(czStaffTimer);
+ // Run after auth callback returns, avoiding Supabase auth lock.
+ czStaffTimer=setTimeout(async()=>{
+  try{
+   const {data,error}=await client.rpc('cz_order_staff_allowed_v1');
+   if(ticket!==czStaffProbe||current?.id!==uid||mode==='recovery')return;
+   czStaffGranted=!error&&data===true;czStaffShowButton(czStaffGranted);
+   if(!czStaffGranted)czStaffClose();
+  }catch{if(ticket===czStaffProbe){czStaffGranted=false;czStaffShowButton(false);czStaffClose();}}
+ },0);
+}
+const czStaffStyle=czSN('style');
+czStaffStyle.textContent=`
+#czStaffOrdersDialog{width:min(900px,calc(100% - 24px));max-height:90vh;max-height:90dvh;box-sizing:border-box;overflow:auto;border:1px solid #d7cbc2;background:#faf7f3;color:#392d27;padding:clamp(14px,3vw,28px);font:14px/1.5 Arial,sans-serif}
+#czStaffOrdersDialog::backdrop{background:rgba(26,20,17,.62)}
+#czStaffOrdersDialog .czs-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#czStaffOrdersDialog h2{font:normal clamp(23px,5vw,34px) Georgia,serif;margin:0}
+#czStaffOrdersDialog .czs-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:14px 0}
+#czStaffOrdersDialog input,#czStaffOrdersDialog select,#czStaffOrdersDialog button{box-sizing:border-box;max-width:100%;min-height:40px;border:1px solid #c9bcb2;background:white;color:#392d27;padding:8px;font:inherit}
+#czStaffOrdersDialog button{cursor:pointer}
+#czStaffOrdersDialog button:disabled{opacity:.45;cursor:default}
+#czStaffOrdersDialog input{flex:1 1 230px}
+#czStaffOrdersDialog .czs-card{background:white;border:1px solid #e0d7cf;padding:14px;margin:12px 0;overflow-wrap:anywhere}
+#czStaffOrdersDialog .czs-ref{font-size:19px;font-weight:bold}
+#czStaffOrdersDialog .czs-muted{color:#77665c;font-size:12px}
+#czStaffOrdersDialog .czs-detail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px 14px;margin:10px 0}
+#czStaffOrdersDialog .czs-detail p{margin:0;white-space:pre-wrap}
+#czStaffOrdersDialog .czs-item{display:flex;gap:12px;align-items:center;border-top:1px solid #eee6e0;padding:9px 0}
+#czStaffOrdersDialog .czs-item img{width:58px;height:58px;object-fit:contain;background:white}
+#czStaffOrdersDialog .czs-item .czs-desc{flex:1;min-width:0}
+#czStaffOrdersDialog .czs-primary{background:#392d27;color:white}
+@media(max-width:550px){#czStaffOrdersDialog .czs-detail{grid-template-columns:1fr}#czStaffOrdersDialog .czs-ref{font-size:16px}}
+`;
+document.head.append(czStaffStyle);
+czStaffButton.addEventListener('click',async()=>{
+ if(!current||!client||mode==='recovery')return;
+ czStaffClose();
+ const uid=current.id,c=czStaffText[language()],d=czSN('dialog');d.id='czStaffOrdersDialog';d.setAttribute('aria-label',c.title);
+ const head=czSN('div',null,'czs-head'),close=czSN('button',c.close);close.type='button';head.append(czSN('h2',c.title),close);
+ const bar=czSN('div',null,'czs-bar'),search=czSN('input'),filter=czSN('select'),go=czSN('button',c.go);
+ search.type='search';search.placeholder=c.search;search.setAttribute('aria-label',c.search);search.maxLength=200;
+ filter.setAttribute('aria-label',c.status);filter.append(new Option(c.all,''),...['new',...czStaffStatuses].map(v=>new Option(c[v],v)));
+ go.type='button';go.className='czs-primary';bar.append(search,filter,go);
+ const notice=czSN('p',c.loading);notice.setAttribute('role','status');
+ const list=czSN('div'),nav=czSN('div',null,'czs-bar'),prev=czSN('button',c.prev),next=czSN('button',c.next),page=czSN('span');
+ prev.type=next.type='button';prev.disabled=next.disabled=true;nav.append(prev,page,next);
+ d.append(head,czSN('p',c.lead,'czs-muted'),bar,notice,list,nav);
+ czStaffDialog=d;czStaffOwner=uid;document.body.append(d);
+ close.onclick=()=>czStaffClose();d.addEventListener('cancel',e=>{e.preventDefault();czStaffClose()});
+ d.addEventListener('close',()=>{if(czStaffDialog===d)czStaffClose()});
+ if(typeof d.showModal==='function')d.showModal();else{d.open=true;d.style.cssText='position:fixed;inset:5vh auto auto 50%;transform:translateX(-50%);z-index:2147483000;box-shadow:0 0 0 100vmax rgba(0,0,0,.55)';}
+ let offset=0,activeQuery='',activeStatus='',fetchBusy=false;
+ const stillOpen=()=>czStaffDialog===d&&current?.id===uid&&czStaffOwner===uid&&mode!=='recovery';
+ const labelStatus=v=>Object.hasOwn(c,v)?c[v]:String(v||'—');
+ function render(o){
+  const card=czSN('article',null,'czs-card'),id=String(o.order_reference||o.id||''),top=czSN('div',null,'czs-bar');
+  const cp=czSN('button',c.copy);cp.type='button';cp.onclick=async()=>{if(!stillOpen())return;try{await navigator.clipboard.writeText(id);if(stillOpen())cp.textContent=c.copied;}catch{if(stillOpen()){const r=document.createRange();r.selectNodeContents(ref);const sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);}}};
+  const ref=czSN('strong',id,'czs-ref');top.append(ref,cp);card.append(top);
+  const date=new Date(o.created_at);card.append(czSN('p',c.date+' · '+(Number.isNaN(+date)?String(o.created_at||''):date.toLocaleString(language())),'czs-muted'));
+  const details=czSN('div',null,'czs-detail');
+  const shipping=o.shipping&&typeof o.shipping==='object'?o.shipping:{};
+  let country=String(shipping.country||'');if(/^[A-Z]{2}$/.test(country)){try{country=new Intl.DisplayNames([language()],{type:'region'}).of(country)||country}catch{}}
+  const pairs=[[c.name,o.customer_name],[c.email,o.customer_email],[c.contact,o.customer_contact],[c.shipping,[country,shipping.region,shipping.city,shipping.address,shipping.postal].filter(Boolean).join(', ')],[c.notes,o.customer_notes]];
+  for(const [k,v] of pairs){const p=czSN('p');p.append(czSN('span',k+' · ','czs-muted'),document.createTextNode(String(v||'—')));details.append(p);}card.append(details);
+  const actions=czSN('div',null,'czs-bar'),state=czSN('select'),save=czSN('button',c.update);
+  state.setAttribute('aria-label',c.status);const old=o.status==null?null:String(o.status);
+  if(!czStaffStatuses.includes(old))state.append(new Option(labelStatus(old),'',true,true));
+  state.append(...czStaffStatuses.map(v=>new Option(c[v],v,false,v===old)));save.type='button';save.className='czs-primary';
+  save.disabled=!state.value||state.value===old;state.onchange=()=>{save.disabled=!state.value||state.value===old};
+  save.onclick=async()=>{if(!stillOpen()||!state.value||state.value===old||!confirm(c.confirm))return;
+    save.disabled=true;state.disabled=true;
+    try{const {error}=await client.rpc('cz_staff_order_status_v1',{p_order_id:String(o.id),p_status:state.value,p_expected_status:old});if(error)throw error;if(stillOpen()){await load();if(stillOpen())notice.textContent=c.saved;}}catch{if(stillOpen())notice.textContent=c.failed;}
+    finally{if(stillOpen()){state.disabled=false;save.disabled=!state.value||state.value===old;}}
+  };
+  actions.append(czSN('span',c.status+':'),state,save);card.append(actions);
+  for(const i of Array.isArray(o.items)?o.items:[]){
+    const sku=String(i?.sku||''),p=typeof products!=='undefined'&&Array.isArray(products)?products.find(x=>x.sku===sku):null;
+    const row=czSN('div',null,'czs-item'),desc=czSN('div',null,'czs-desc');
+    if(p){try{const path=p.image||p.original_image;if(typeof path==='string'&&path){const url=new URL(path,location.href);if(url.origin===location.origin&&/^https?:$/.test(url.protocol)){const img=czSN('img');img.alt='';img.loading='lazy';img.src=url.href;img.onerror=()=>img.remove();row.append(img);}}}catch{}}
+    desc.append(czSN('strong',p?.[language()]||sku),czSN('div',sku,'czs-muted'));row.append(desc,czSN('span',c.qty+' × '+String(i?.quantity??'')));card.append(row);
+  }
+  list.append(card);
+ }
+ async function load(){
+   if(!stillOpen()||fetchBusy)return;fetchBusy=true;
+   const ticket=++czStaffTicket;go.disabled=prev.disabled=next.disabled=true;notice.textContent=c.loading;list.replaceChildren();
+   try{
+     const {data,error}=await client.rpc('cz_staff_orders_list_v1',{p_search:activeQuery,p_status:activeStatus,p_offset:offset});
+     if(error)throw error;if(!stillOpen()||ticket!==czStaffTicket)return;
+     if(!Array.isArray(data))throw Error('Invalid response');
+     data.slice(0,20).forEach(render);notice.textContent=data.length?'':c.empty;
+     page.textContent=c.page+' '+(Math.floor(offset/20)+1);prev.disabled=offset===0;next.disabled=data.length<=20;
+   }catch{if(stillOpen()&&ticket===czStaffTicket){list.replaceChildren();notice.textContent=c.error;prev.disabled=offset===0;next.disabled=true;}}
+   finally{fetchBusy=false;if(stillOpen()&&ticket===czStaffTicket)go.disabled=false;}
+ }
+ go.onclick=()=>{offset=0;activeQuery=search.value.trim();activeStatus=filter.value;load()};
+ search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(!go.disabled)go.click()}};
+ prev.onclick=()=>{if(offset>=20){offset-=20;load()}};
+ next.onclick=()=>{offset+=20;load()};
+ await load();
+});
+
 function paint(){const signed=!!current;window.CARATZON_PRICE_ACCESS=signed;window.dispatchEvent(new CustomEvent('caratzon:auth',{detail:{signedIn:signed}}));button.textContent=signed?(current.email||tr('account')):tr('login');$('memberTitle').textContent=signed?tr('account'):(mode==='register'?tr('register'):mode==='reset'?tr('reset'):tr('login'));
  $('memberLead').textContent=signed?(current.email||''):tr('lead');form.hidden=signed&&mode!=='recovery';form.style.display=form.hidden?'none':'';$('memberPasswordLabel').hidden=mode==='reset';$('memberPassword').hidden=mode==='reset';$('memberPassword').required=mode!=='reset';$('memberSubmit').textContent=mode==='register'?tr('signup'):mode==='reset'?tr('send'):mode==='recovery'?'Update password':tr('submit');$('memberSwitch').textContent=mode==='login'?tr('create'):tr('signin');$('memberReset').textContent=tr('forgot');$('memberReset').hidden=mode==='reset'||signed;$('memberSwitch').hidden=signed;$('memberLogout').hidden=!signed;$('memberLogout').textContent=tr('logout');
- czHistorySync();
+ czHistorySync();czStaffSync();
  if(!client&&!signed)showMessage(tr('unconfigured'),true);
  // Never trust the browser alone for checkout permission: backend must re-check JWT.
  const panel=$('memberCheckoutLock');if(panel){panel.querySelector('span').textContent=!signed?tr('locked'):tr('backend');panel.querySelector('button').hidden=signed;panel.querySelector('button').textContent=tr('login');}
@@ -234,7 +359,16 @@ $('cartItems')&&new MutationObserver(()=>{if(client)unlockWhenReady()}).observe(
 // Allow signed-in checkout only when auth configured and signed in; backend still authenticates request.
 if(client){client.auth.onAuthStateChange((event,session)=>{current=session?.user||null;if(event==='PASSWORD_RECOVERY'){mode='recovery';open('recovery')}paint();unlockWhenReady()});client.auth.getUser().then(({data,error})=>{current=error?null:data.user;paint();unlockWhenReady()}).catch(()=>{current=null;paint()});}
 window.initProductEnquiries?.(client, () => open());
+try{
+ if(window.CZB2B)czB2B=window.CZB2B.init({
+  client,lang:language,user:()=>mode==='recovery'?null:current,login:()=>open(),closeMember:close,closeHistory:czHistoryClose,
+  products:()=>typeof products!=='undefined'&&Array.isArray(products)?products:[],
+  cart:()=>typeof cart!=='undefined'?cart:{},
+  setCart:next=>{cart=next;saveCart();},showCart:()=>showCart(true),memberButton:button,historyButton:czHistoryButton
+ });
+}catch(e){console.warn('B2B tools unavailable; core checkout retained',e);}
+
 $('langBtn')?.addEventListener('change',()=>setTimeout(paint,0));
-new MutationObserver(()=>czHistorySync()).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+new MutationObserver(()=>{czHistorySync();czStaffSync();}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
 paint();
 })();
