@@ -1,4 +1,4 @@
-/* CARATZON V13: real Supabase auth. Checkout is deliberately disabled unless verified server endpoint is ready. */
+/* CARATZON My Orders UI V2 — 20261209. CARATZON V13: real Supabase auth. Checkout is deliberately disabled unless verified server endpoint is ready. */
 (()=>{
 'use strict';
 const $=id=>document.getElementById(id);
@@ -32,7 +32,7 @@ function czHistoryClose(){
 }
 function czHistorySync(){
  const show=!!current&&!!client&&mode!=='recovery';
- czHistoryButton.hidden=!show;czHistoryButton.style.display=show?'':'none';czHistoryButton.textContent=czHistoryCopy[language()].title;
+ czHistoryButton.hidden=!show;czHistoryButton.style.display=show?'block':'none';czHistoryButton.textContent=czHistoryCopy[language()].title;
  if(czHistoryDialog&&(!show||current.id!==czHistoryOwner))czHistoryClose();
 }
 function czHistoryNode(tag,content,cls){const n=document.createElement(tag);if(content!=null)n.textContent=String(content);if(cls)n.className=cls;return n;}
@@ -103,13 +103,13 @@ function czHistoryOpen(){
 czHistoryButton.onclick=czHistoryOpen;
 
 function paint(){const signed=!!current;window.CARATZON_PRICE_ACCESS=signed;window.dispatchEvent(new CustomEvent('caratzon:auth',{detail:{signedIn:signed}}));button.textContent=signed?(current.email||tr('account')):tr('login');$('memberTitle').textContent=signed?tr('account'):(mode==='register'?tr('register'):mode==='reset'?tr('reset'):tr('login'));
- $('memberLead').textContent=signed?(current.email||''):tr('lead');form.hidden=signed&&mode!=='recovery';$('memberPasswordLabel').hidden=mode==='reset';$('memberPassword').hidden=mode==='reset';$('memberPassword').required=mode!=='reset';$('memberSubmit').textContent=mode==='register'?tr('signup'):mode==='reset'?tr('send'):mode==='recovery'?'Update password':tr('submit');$('memberSwitch').textContent=mode==='login'?tr('create'):tr('signin');$('memberReset').textContent=tr('forgot');$('memberReset').hidden=mode==='reset'||signed;$('memberSwitch').hidden=signed;$('memberLogout').hidden=!signed;$('memberLogout').textContent=tr('logout');
+ $('memberLead').textContent=signed?(current.email||''):tr('lead');form.hidden=signed&&mode!=='recovery';form.style.display=form.hidden?'none':'';$('memberPasswordLabel').hidden=mode==='reset';$('memberPassword').hidden=mode==='reset';$('memberPassword').required=mode!=='reset';$('memberSubmit').textContent=mode==='register'?tr('signup'):mode==='reset'?tr('send'):mode==='recovery'?'Update password':tr('submit');$('memberSwitch').textContent=mode==='login'?tr('create'):tr('signin');$('memberReset').textContent=tr('forgot');$('memberReset').hidden=mode==='reset'||signed;$('memberSwitch').hidden=signed;$('memberLogout').hidden=!signed;$('memberLogout').textContent=tr('logout');
  czHistorySync();
  if(!client&&!signed)showMessage(tr('unconfigured'),true);
  // Never trust the browser alone for checkout permission: backend must re-check JWT.
  const panel=$('memberCheckoutLock');if(panel){panel.querySelector('span').textContent=!signed?tr('locked'):tr('backend');panel.querySelector('button').hidden=signed;panel.querySelector('button').textContent=tr('login');}
 }
-function open(modeWanted){mode=modeWanted||'login';overlay.hidden=false;document.body.style.overflow='hidden';paint();$('memberEmail').focus()}
+function open(modeWanted){mode=modeWanted||'login';overlay.hidden=false;document.body.style.overflow='hidden';paint();if(!form.hidden)$('memberEmail').focus();else if(!czHistoryButton.hidden)czHistoryButton.focus();else $('memberClose').focus()}
 function close(){overlay.hidden=true;document.body.style.overflow=''}
 button.addEventListener('click',()=>open());$('memberClose').onclick=close;overlay.addEventListener('click',e=>{if(e.target===overlay)close()});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!overlay.hidden)close()});
 $('memberSwitch').onclick=()=>{mode=mode==='login'?'register':'login';showMessage('');paint()};$('memberReset').onclick=()=>{mode='reset';showMessage('');paint()};
